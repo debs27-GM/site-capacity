@@ -9,11 +9,11 @@ The web page (`index.html`) shows a network summary, a mesh graph colored by uti
 | File | What it is |
 | --- | --- |
 | `index.html` | The web page, published with GitHub Pages |
-| `data/links.csv` | One row per link: `link_id, site_a, site_b, capacity_gbps, available_pct` |
-| `data/sites.csv` | One row per site: `site, capacity_gbps, available_pct` |
-| `data/Site Capacity.xlsx` | Excel version with formulas |
-| `data/capacity_management.sql` | SQL script: tables, data and example queries |
-| `data/capacity.db` | Ready-made SQLite database |
+| `links.csv` | One row per link: `link_id, site_a, site_b, capacity_gbps, available_pct` |
+| `sites.csv` | One row per site: `site, capacity_gbps, available_pct` |
+| `Site Capacity.xlsx` | Excel version with formulas |
+| `capacity_management.sql` | SQL script: tables, data and example queries |
+| `capacity.db` | Ready-made SQLite database |
 
 ## Thresholds
 
@@ -23,6 +23,6 @@ The web page (`index.html`) shows a network summary, a mesh graph colored by uti
 
 ## Updating the numbers
 
-Edit `available_pct` in `data/links.csv` or `data/sites.csv` (pencil icon on GitHub), then commit. The page picks up the new values within a minute or two.
+Edit `available_pct` in `links.csv` or `sites.csv` (pencil icon on GitHub), then commit. The page picks up the new values within a minute or two.
 
 Sample data for learning purposes.

@@ -106,9 +106,9 @@ footer a { color: var(--accent); }
   </section>
 
   <footer>
-    Data: <a href="data/links.csv">links.csv</a> · <a href="data/sites.csv">sites.csv</a> ·
-    <a href="data/Site%20Capacity.xlsx">Excel</a> · <a href="data/capacity_management.sql">SQL script</a> ·
-    <a href="data/capacity.db">SQLite database</a>
+    Data: <a href="links.csv">links.csv</a> · <a href="sites.csv">sites.csv</a> ·
+    <a href="Site%20Capacity.xlsx">Excel</a> · <a href="capacity_management.sql">SQL script</a> ·
+    <a href="capacity.db">SQLite database</a>
   </footer>
 </div>
 
@@ -192,7 +192,10 @@ function table(el, cols, rows, sortKey, desc = true) {
 
 const usedCell = r => `${r.used_pct}%<span class="bar"><span style="width:${r.used_pct}%;background:${color(r.used_pct)}"></span></span>`;
 
-Promise.all(['data/links.csv', 'data/sites.csv'].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.text(); })))
+// Look for each CSV next to index.html first, then in a data/ folder
+const load = name => fetch(name).then(r => r.ok ? r : fetch('data/' + name))
+  .then(r => { if (!r.ok) throw new Error(name); return r.text(); });
+Promise.all(['links.csv', 'sites.csv'].map(load))
   .then(([lt, st]) => {
     const links = parseCSV(lt).map(l => ({ ...l,
       used_pct: 100 - l.available_pct,
