@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backbone Mesh Capacity</title>
+<meta name="description" content="Capacity and utilization of a 10-site, 45-link full-mesh backbone at 300 Gbps per link.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one column; summary strip, then graph + watch list side by side, then the two tables */
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --fg: #16202b;
+  --muted: #5b6878;
+  --line: #dde2e8;
+  --accent: #1d5fa8;
+  --good: #23885a;
+  --warn: #c07a12;
+  --crit: #c43c3c;
+  --idle: #b9c2cc;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f151c; --panel: #161e27; --fg: #e3e8ee; --muted: #93a1b1; --line: #2a3542;
+    --accent: #6aa6e8; --good: #45b883; --warn: #e3a23c; --crit: #ec6a6a; --idle: #3d4957;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--sans); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 32px max(16px, env(safe-area-inset-left)) 48px max(16px, env(safe-area-inset-right)); display: grid; gap: 24px; }
+header h1 { margin: 0 0 4px; font-size: 26px; font-weight: 600; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); max-width: 70ch; }
+.eyebrow { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.stat { background: var(--panel); padding: 14px 16px; }
+.stat b { display: block; font: 500 24px var(--mono); font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12px; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.stat.crit b { color: var(--crit); } .stat.warn b { color: var(--warn); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 20px; min-width: 0; }
+.panel h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+.row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 24px; }
+@media (max-width: 820px) { .row { grid-template-columns: 1fr; } }
+svg text { font-family: var(--sans); }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.watch { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.watch li { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 6px; background: var(--bg); }
+.watch .id { font: 500 13px var(--mono); color: var(--muted); }
+.pill { font: 500 13px var(--mono); padding: 2px 8px; border-radius: 999px; color: #fff; font-variant-numeric: tabular-nums; }
+.pill.crit { background: var(--crit); } .pill.warn { background: var(--warn); } .pill.good { background: var(--good); }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 500; cursor: pointer; user-select: none; }
+th:hover { color: var(--fg); }
+td.num, th.num { text-align: right; }
+td.mono { font-family: var(--mono); }
+.bar { position: relative; height: 6px; width: 90px; background: var(--line); border-radius: 3px; display: inline-block; vertical-align: middle; margin-left: 8px; }
+.bar > span { position: absolute; inset: 0 auto 0 0; border-radius: 3px; }
+footer { color: var(--muted); font-size: 13px; }
+footer a { color: var(--accent); }
+.err { color: var(--crit); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Capacity management</div>
+    <h1>Backbone Mesh Capacity</h1>
+    <p>10 sites in a full mesh, 45 links at 300 Gbps each. A link turns amber at 70% used and red at 80% used, the usual point to plan an upgrade or reroute.</p>
+  </header>
+
+  <section class="strip" id="summary" aria-label="Network summary"></section>
+
+  <div class="row">
+    <section class="panel">
+      <h2>Full mesh utilization</h2>
+      <svg id="mesh" viewBox="0 0 560 500" width="100%" role="img" aria-label="Full mesh graph of 10 sites, links colored by utilization"></svg>
+      <div class="legend">
+        <span><i style="background:var(--good)"></i>Below 70%</span>
+        <span><i style="background:var(--warn)"></i>70–79%</span>
+        <span><i style="background:var(--crit)"></i>80% or more</span>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Watch list</h2>
+      <ul class="watch" id="watch"></ul>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Links</h2>
+    <div class="scroll"><table id="links"></table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Sites</h2>
+    <div class="scroll"><table id="sites"></table></div>
+  </section>
+
+  <footer>
+    Data: <a href="data/links.csv">links.csv</a> · <a href="data/sites.csv">sites.csv</a> ·
+    <a href="data/Site%20Capacity.xlsx">Excel</a> · <a href="data/capacity_management.sql">SQL script</a> ·
+    <a href="data/capacity.db">SQLite database</a>
+  </footer>
+</div>
+
+<script>
+const AMBER = 70, RED = 80;
+const level = u => u >= RED ? 'crit' : u >= AMBER ? 'warn' : 'good';
+const color = u => `var(--${level(u)})`;
+
+function parseCSV(text) {
+  const [head, ...lines] = text.trim().split(/\r?\n/);
+  const keys = head.split(',').map(k => k.trim());
+  return lines.filter(l => l.trim()).map(l => {
+    const vals = l.split(',');
+    const o = {};
+    keys.forEach((k, i) => { const v = (vals[i] || '').trim(); o[k] = v !== '' && !isNaN(v) ? Number(v) : v; });
+    return o;
+  });
+}
+
+function summary(links) {
+  const cap = links.reduce((s, l) => s + l.capacity_gbps, 0);
+  const used = links.reduce((s, l) => s + l.used_gbps, 0);
+  const red = links.filter(l => l.used_pct >= RED).length;
+  const amber = links.filter(l => l.used_pct >= AMBER && l.used_pct < RED).length;
+  const fmt = n => n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+  document.getElementById('summary').innerHTML = `
+    <div class="stat"><b>${links.length}</b><span>Links</span></div>
+    <div class="stat"><b>${fmt(cap)}</b><span>Capacity (Gbps)</span></div>
+    <div class="stat"><b>${fmt(used)}</b><span>Used (Gbps)</span></div>
+    <div class="stat"><b>${(100 * used / cap).toFixed(1)}%</b><span>Network used</span></div>
+    <div class="stat crit"><b>${red}</b><span>Red links ≥${RED}%</span></div>
+    <div class="stat warn"><b>${amber}</b><span>Amber links</span></div>`;
+}
+
+function mesh(links) {
+  const svg = document.getElementById('mesh');
+  const sites = [];
+  links.forEach(l => { [l.site_a, l.site_b].forEach(s => { if (!sites.includes(s)) sites.push(s); }); });
+  const cx = 280, cy = 250, R = 180, pos = new Map();
+  sites.forEach((s, k) => {
+    const a = -Math.PI / 2 + 2 * Math.PI * k / sites.length;
+    pos.set(s, { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a), c: Math.cos(a), s: Math.sin(a) });
+  });
+  const ordered = [...links].sort((p, q) => p.used_pct - q.used_pct);
+  let out = '';
+  ordered.forEach(l => {
+    const p = pos.get(l.site_a), q = pos.get(l.site_b), lv = level(l.used_pct);
+    const w = lv === 'crit' ? 3.5 : lv === 'warn' ? 2.5 : 1.5;
+    const op = lv === 'good' ? 0.45 : 0.95;
+    out += `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="${color(l.used_pct)}" stroke-width="${w}" stroke-opacity="${op}"><title>${l.link_id} ${l.site_a} – ${l.site_b}: ${l.used_pct}% used</title></line>`;
+  });
+  sites.forEach(s => {
+    const p = pos.get(s);
+    const anchor = p.c > 0.3 ? 'start' : p.c < -0.3 ? 'end' : 'middle';
+    out += `<circle cx="${p.x}" cy="${p.y}" r="7" fill="var(--fg)"/>`;
+    out += `<text x="${p.x + 14 * p.c}" y="${p.y + 5 + 16 * p.s}" text-anchor="${anchor}" font-size="14" font-weight="500" fill="var(--fg)">${s}</text>`;
+  });
+  svg.innerHTML = out;
+}
+
+function watch(links) {
+  const top = [...links].sort((a, b) => b.used_pct - a.used_pct).slice(0, 8);
+  document.getElementById('watch').innerHTML = top.map(l => `
+    <li><span class="id">${l.link_id}</span><span>${l.site_a} – ${l.site_b}</span>
+    <span class="pill ${level(l.used_pct)}">${l.used_pct}%</span></li>`).join('');
+}
+
+function table(el, cols, rows, sortKey, desc = true) {
+  let key = sortKey, dir = desc ? -1 : 1;
+  const draw = () => {
+    const sorted = [...rows].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
+    el.innerHTML = `<thead><tr>${cols.map(c => `<th class="${c.num ? 'num' : ''}" data-k="${c.k}">${c.h}${c.k === key ? (dir < 0 ? ' ▾' : ' ▴') : ''}</th>`).join('')}</tr></thead>
+      <tbody>${sorted.map(r => `<tr>${cols.map(c => `<td class="${c.num ? 'num' : ''} ${c.mono ? 'mono' : ''}">${c.f ? c.f(r) : r[c.k]}</td>`).join('')}</tr>`).join('')}</tbody>`;
+    el.querySelectorAll('th').forEach(th => th.onclick = () => {
+      if (th.dataset.k === key) dir = -dir; else { key = th.dataset.k; dir = -1; }
+      draw();
+    });
+  };
+  draw();
+}
+
+const usedCell = r => `${r.used_pct}%<span class="bar"><span style="width:${r.used_pct}%;background:${color(r.used_pct)}"></span></span>`;
+
+Promise.all(['data/links.csv', 'data/sites.csv'].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.text(); })))
+  .then(([lt, st]) => {
+    const links = parseCSV(lt).map(l => ({ ...l,
+      used_pct: 100 - l.available_pct,
+      used_gbps: l.capacity_gbps * (100 - l.available_pct) / 100,
+      available_gbps: l.capacity_gbps * l.available_pct / 100 }));
+    const sites = parseCSV(st).map(s => {
+      const own = links.filter(l => l.site_a === s.site || l.site_b === s.site);
+      const avg = own.length ? own.reduce((t, l) => t + l.used_pct, 0) / own.length : 0;
+      return { ...s, used_pct: 100 - s.available_pct,
+        used_gbps: s.capacity_gbps * (100 - s.available_pct) / 100,
+        links: own.length, avg_link_pct: Math.round(avg * 10) / 10,
+        red: own.filter(l => l.used_pct >= RED).length };
+    });
+    summary(links); mesh(links); watch(links);
+    table(document.getElementById('links'), [
+      { k: 'link_id', h: 'Link', mono: true },
+      { k: 'site_a', h: 'Site A' }, { k: 'site_b', h: 'Site B' },
+      { k: 'capacity_gbps', h: 'Capacity Gbps', num: true },
+      { k: 'used_gbps', h: 'Used Gbps', num: true, f: r => r.used_gbps.toFixed(0) },
+      { k: 'available_gbps', h: 'Free Gbps', num: true, f: r => r.available_gbps.toFixed(0) },
+      { k: 'used_pct', h: 'Used', num: true, f: usedCell }], links, 'used_pct');
+    table(document.getElementById('sites'), [
+      { k: 'site', h: 'Site' },
+      { k: 'capacity_gbps', h: 'Capacity Gbps', num: true },
+      { k: 'used_gbps', h: 'Used Gbps', num: true, f: r => r.used_gbps.toFixed(0) },
+      { k: 'used_pct', h: 'Site used', num: true, f: usedCell },
+      { k: 'avg_link_pct', h: 'Avg link used', num: true, f: r => r.avg_link_pct + '%' },
+      { k: 'red', h: 'Red links', num: true }], sites, 'used_pct');
+  })
+  .catch(e => {
+    document.getElementById('summary').innerHTML =
+      `<div class="stat err">Could not load ${e.message}. This page needs to be opened from GitHub Pages (or a local web server), not by double-clicking the file.</div>`;
+  });
+</script>
+</body>
+</html>
